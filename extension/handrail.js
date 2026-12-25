@@ -1,0 +1,164 @@
+// Finds visible controls with no name and gives them one, but only when the page itself says what they are.
+var handrail = globalThis.handrail || (() => {
+  const CONTROLS = 'button,a[href],[role=button],[role=link],[role=tab],[role=menuitem]';
+  const GENERIC = new Set('logo image images img picture photo icon icons button link banner cover badge item card thumbnail thumb hero page content site default main media file index home details view node article articles post posts news category search product products desktop mobile small large html php aspx jsp www com en us app apps id'.split(' '));
+  const SERVICES = { 'facebook.com': 'Facebook', 'instagram.com': 'Instagram', 'x.com': 'X', 'twitter.com': 'X', 'linkedin.com': 'LinkedIn', 'youtube.com': 'YouTube', 'youtu.be': 'YouTube', 'tiktok.com': 'TikTok',
+    'github.com': 'GitHub', 'discord.gg': 'Discord', 'discord.com': 'Discord', 'pinterest.com': 'Pinterest', 'reddit.com': 'Reddit', 'wa.me': 'WhatsApp', 'whatsapp.com': 'WhatsApp', 't.me': 'Telegram',
+    'bsky.app': 'Bluesky', 'threads.net': 'Threads', 'medium.com': 'Medium', 'apps.apple.com': 'App Store', 'play.google.com': 'Google Play' };
+  // Class or id words that state an action, checked in this order.
+  const ACTIONS = [['close', /^(close|dismiss|xmark)$/], ['previous', /^(prev|previous)$/], ['next', /^next$/], ['back', /^back$/], ['pause', /^pause$/], ['play', /^play$/],
+    ['menu', /^(hamburger|burger)$/], ['search', /^(search|magnifier)$/], ['cart', /^(cart|basket|minicart)$/], ['account', /^(signin|login)$/], ['menu', /^menu$/]];
+  const KEYS = ['close', 'previous', 'next', 'back', 'menu', 'search', 'cart', 'account', 'pause', 'play', 'language'];
+  const NAMES = { en: 'Close|Previous|Next|Back|Menu|Search|Shopping cart|Account|Pause|Play|Language', es: 'Cerrar|Anterior|Siguiente|Volver|Menú|Buscar|Carrito|Cuenta|Pausar|Reproducir|Idioma',
+    fr: 'Fermer|Précédent|Suivant|Retour|Menu|Rechercher|Panier|Compte|Pause|Lecture|Langue', de: 'Schließen|Zurück|Weiter|Zurück|Menü|Suchen|Warenkorb|Konto|Pause|Abspielen|Sprache',
+    pt: 'Fechar|Anterior|Próximo|Voltar|Menu|Buscar|Carrinho|Conta|Pausar|Reproduzir|Idioma', it: 'Chiudi|Precedente|Successivo|Indietro|Menu|Cerca|Carrello|Account|Pausa|Riproduci|Lingua' };
+  const ICON_KEYS = { left: 'previous', right: 'next' };
+  const ICON_ENGLISH = { bell: 'Notifications', bookmark: 'Save', heart: 'Favorite', more: 'More options', download: 'Download', upload: 'Upload', copy: 'Copy', settings: 'Settings', share: 'Share', filter: 'Filter', plus: 'Add',
+    mail: 'Email', phone: 'Phone', calendar: 'Calendar', home: 'Home', info: 'Information', mic: 'Microphone', fullscreen: 'Expand', send: 'Send', chat: 'Chat', location: 'Location', edit: 'Edit', delete: 'Delete', refresh: 'Refresh',
+    sun: 'Light theme', moon: 'Dark theme', facebook: 'Facebook', instagram: 'Instagram', 'x-logo': 'X', twitter: 'X', linkedin: 'LinkedIn', youtube: 'YouTube', tiktok: 'TikTok', github: 'GitHub', discord: 'Discord', whatsapp: 'WhatsApp', pinterest: 'Pinterest' };
+
+  const clean = s => (s || '').replace(/\s+/g, ' ').trim();
+  const words = s => s.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().split(/[\W_]+/).filter(Boolean);
+  const capital = s => s[0].toUpperCase() + s.slice(1);
+  const added = [];
+
+  // Naming a button inside a link would also change the link's own name, so leave those alone.
+  const nested = el => el.parentElement?.closest(CONTROLS);
+  const visible = el => {
+    if (el.closest('[inert],[aria-hidden=true]') || !el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) return false;
+    const r = el.getBoundingClientRect();
+    return r.width >= 6 && r.height >= 6;
+  };
+  // Deliberately cautious: anything that might already be a name counts as one, so a site's own name is never replaced.
+  function hasName(el) {
+    for (const n of [el, ...el.querySelectorAll('*')]) {
+      if (clean(n.getAttribute('aria-label')) || clean(n.getAttribute('alt')) || clean(n.getAttribute('title')) || n.localName === 'title' && clean(n.textContent)) return true;
+      if (n.hasAttribute('aria-labelledby') || n.shadowRoot || ['input', 'select', 'textarea', 'iframe', 'object', 'slot'].includes(n.localName)) return true;
+      for (const pseudo of ['::before', '::after']) if (/[\p{L}\p{N}]/u.test(getComputedStyle(n, pseudo).content.replace(/^(none|normal|counter.*|url.*)$/, ''))) return true;
+    }
+    if (el.labels?.length) return true;
+    // Text counts unless it is hidden from screen readers.
+    const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    while (walk.nextNode()) {
+      const p = walk.currentNode.parentElement;
+      if (clean(walk.currentNode.data) && !p.closest('[aria-hidden=true],script,style') && getComputedStyle(p).display !== 'none') return true;
+    }
+    return false;
+  }
+  // The control's name for use as a hint to its neighbours.
+  const nameOf = el => clean(el.getAttribute('aria-label') || el.innerText || el.getAttribute('title') || el.querySelector('img[alt]')?.alt);
+
+  // Readable words from the end of a link or file name; empty for ids and hashes.
+  function slug(url, segments) {
+    let parts;
+    try { parts = decodeURIComponent(new URL(url, document.baseURI).pathname).split('/').filter(Boolean); } catch { return ''; }
+    for (const part of parts.slice(-segments).reverse()) {
+      const all = part.replace(/\.\w{2,5}$/, '').split(/[\W_]+/).filter(w => w && !(/\d/.test(w) && !/^\d{1,4}$|^[a-z]{1,6}\d{1,3}$/i.test(w)) && !(w.length > 2 && /^[a-z]+$/i.test(w) && !/[aeiouy]/i.test(w)));
+      const real = all.filter(w => w.length > 2 && !/^\d+$/.test(w) && !GENERIC.has(w.toLowerCase()));
+      if (real.length && real.join('').length >= 4 && !/[a-z][A-Z].*[a-z][A-Z]/.test(part)) return capital((real.length > 3 ? all : all.filter(w => !GENERIC.has(w.toLowerCase()))).slice(0, 10).join(' '));
+    }
+    return '';
+  }
+  function siteName(host) {
+    const key = host.replace(/^www\./, '').split('.').slice(0, -1).filter(p => !['co', 'com', 'org', 'gov', 'ac'].includes(p)).pop() || host;
+    const spelled = document.title.match(new RegExp(`\\b${key}\\b`, 'i'))?.[0];
+    return host.replace(/^www\./, '') === location.hostname.replace(/^www\./, '') && spelled && spelled !== key ? spelled : key.length <= 3 ? key.toUpperCase() : capital(key);
+  }
+
+  // Returns { name, why } or null.
+  function suggest(el) {
+    const lang = (document.documentElement.lang || 'en').slice(0, 2).toLowerCase(), names = NAMES[lang]?.split('|'), english = lang === 'en';
+    const say = (key, why) => names ? { name: names[KEYS.indexOf(key)], why } : null;
+    const link = el.localName === 'a' ? el : null, own = words(`${el.getAttribute('class') || ''} ${el.id}`);
+    const inside = [...el.querySelectorAll('*')].slice(0, 40).flatMap(n => words(`${n.getAttribute('class') || ''} ${n.id}`));
+    const near = [...(el.parentElement?.children || [])].filter(n => n !== el && n.matches(CONTROLS)).map(nameOf).filter(n => n && n.length < 60);
+
+    const shown = clean(el.innerText);
+    if (/\p{L}{2}/u.test(shown) && shown.length <= 60) return { name: shown, why: 'its visible text' };
+    if (clean(el.dataset.tooltip)) return { name: clean(el.dataset.tooltip), why: 'its tooltip' };
+
+    if (link && /^https?:$/.test(link.protocol)) {
+      const service = Object.entries(SERVICES).find(([h]) => link.hostname === h || link.hostname.endsWith(`.${h}`));
+      if (service && !location.hostname.endsWith(service[0])) return { name: service[1], why: 'where it links' };
+    }
+    // A lone "Next slide" beside it means this is "Previous slide".
+    if (near.length === 1 && near[0].split(' ').length <= 5 && !own.includes('close')) for (const [a, b] of [['previous', 'next'], ['left', 'right'], ['play', 'pause'], ['anterior', 'siguiente'], ['zurück', 'weiter'], ['précédent', 'suivant']])
+      for (const [x, y] of [[a, b], [b, a]]) if ((!link || el.getAttribute('role') === 'button') && new RegExp(`^${x}(\\s|$)|\\s${x}$`, 'i').test(near[0])) return { name: near[0].replace(new RegExp(x, 'i'), m => m[0] === m[0].toUpperCase() ? capital(y) : y), why: 'the button next to it' };
+
+    const samePage = link && link.origin === location.origin && link.pathname === location.pathname;
+    if (!link || samePage || el.getAttribute('role') === 'button') {
+      const states = new Set([...own, ...inside]), toggle = states.has('open') && states.has('close') || states.has('play') && states.has('pause');
+      const action = !toggle && ACTIONS.find(([, test]) => own.some(w => test.test(w)));
+      // "menu" is a common word in code, so look for something more specific first.
+      if (action && action[0] !== 'menu') return say(action[0], 'its code');
+      const specific = !toggle && ACTIONS.find(([key, test]) => key !== 'menu' && inside.some(w => test.test(w)));
+      if (specific) return say(specific[0], 'its code');
+    }
+    const svgs = [...el.querySelectorAll('svg')].filter(s => s.getBoundingClientRect().width > 0 && !s.parentElement.closest('svg'));
+    if (svgs.length === 1) {
+      const icon = handrailIcons.recognize(svgs[0]);
+      if (icon && icon.confidence >= .85 && icon.name !== 'other') {
+        const key = ICON_KEYS[icon.name] || icon.name;
+        if (KEYS.includes(key) && !(link && icon.name in ICON_KEYS)) return say(key, 'its icon');
+        if (!(icon.name in ICON_KEYS) && ICON_ENGLISH[icon.name] && (english || /^[A-Z]\w*[A-Z]|^X$|Facebook|Instagram|Discord|Pinterest/.test(ICON_ENGLISH[icon.name]))) return { name: ICON_ENGLISH[icon.name], why: 'its icon' };
+      }
+    }
+    if ((!link || samePage) && el.getAttribute('aria-haspopup') !== 'listbox' && (own.includes('menu') || [...own, ...inside].some(w => /^(hamburger|burger)$/.test(w)))) return say('menu', 'its code');
+
+    if (link && /^https?:$/.test(link.protocol)) {
+      const front = /^\/?$|^\/[a-z]{2}([-_][a-z]{2})?\/?$/i.test(link.pathname), other = link.hostname !== location.hostname;
+      if (front && other) return { name: siteName(link.hostname), why: 'where it links' };
+      // Many scripted links point at the front page, so only call it "home" when it looks like a logo.
+      if (front) return /logo|brand/i.test(el.outerHTML.slice(0, 3000)) ? { name: english ? `${siteName(location.hostname)} home` : siteName(location.hostname), why: 'its logo and link' } : null;
+      const text = !samePage && slug(link.href, 3);
+      if (text) return { name: text, why: 'where it links' };
+    }
+    const images = [...el.querySelectorAll('img[src]')];
+    const text = images.length === 1 && !images[0].src.startsWith('data:') && slug(images[0].src, 1);
+    return text ? { name: text, why: 'its image file' } : null;
+  }
+
+  // What the control looked like when it was named. If this changes, the name may be wrong.
+  const look = el => { const c = el.cloneNode(true); c.removeAttribute('aria-label'); return c.outerHTML; };
+  const declined = new WeakSet();
+  let unknown = 0;
+
+  function run({ again = false } = {}) {
+    const found = [...document.querySelectorAll(CONTROLS)].slice(0, 5000).filter(el => (again || !declined.has(el)) && !nested(el) && visible(el) && !hasName(el));
+    // Decide every name first, so names added now are not used as evidence for each other.
+    const plans = found.map(el => [el, suggest(el)]);
+    for (const [el, plan] of plans) if (plan?.name) {
+      declined.delete(el);
+      added.push({ el, ...plan, look: look(el), before: el.getAttribute('aria-label'), active: true });
+      el.setAttribute('aria-label', plan.name);
+    }
+    unknown = plans.filter(([, plan]) => !plan?.name).length;
+    return state();
+  }
+  const state = () => ({ unknown, items: added.map(({ name, why, active }, id) => ({ id, name, why, active })) });
+  function restore(item) {
+    if (item.el.getAttribute('aria-label') === item.name) { if (item.before === null) item.el.removeAttribute('aria-label'); else item.el.setAttribute('aria-label', item.before); }
+    item.active = false;
+  }
+  function undo(id) {
+    for (const item of id === undefined ? added : [added[id]]) if (item?.active) { restore(item); declined.add(item.el); }
+  }
+  // Drop names whose control has changed or gone, e.g. a play button that became a pause button.
+  function refresh() {
+    for (const item of added) if (item.active && (!item.el.isConnected || item.el.getAttribute('aria-label') !== item.name || look(item.el) !== item.look)) restore(item);
+  }
+  // Scroll to the control, focus it, and outline it for two seconds. The outline is drawn on top, so the control itself isn't changed.
+  function show(id) {
+    const el = added[id]?.el;
+    if (!el?.isConnected) return;
+    el.scrollIntoView({ block: 'center' });
+    el.focus();
+    const r = el.getBoundingClientRect(), box = document.createElement('div');
+    box.setAttribute('aria-hidden', 'true');
+    box.style.cssText = `all:initial;position:fixed;left:${r.x - 5}px;top:${r.y - 5}px;width:${r.width + 4}px;height:${r.height + 4}px;border:3px solid #d6006c;border-radius:6px;box-shadow:0 0 0 2px #fff;pointer-events:none;z-index:2147483647`;
+    document.documentElement.append(box);
+    setTimeout(() => box.remove(), 2000);
+  }
+  return { run, undo, refresh, state, show, unnamed: () => [...document.querySelectorAll(CONTROLS)].slice(0, 5000).some(el => !declined.has(el) && !nested(el) && visible(el) && !hasName(el)) };
+})();
+globalThis.handrail = handrail;

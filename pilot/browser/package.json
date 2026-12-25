@@ -1,0 +1,6 @@
+{
+  "name": "handrail-browser-capture",
+  "private": true,
+  "type": "module",
+  "dependencies": { "playwright-core": "1.63.0", "robots-parser": "3.0.1" }
+}

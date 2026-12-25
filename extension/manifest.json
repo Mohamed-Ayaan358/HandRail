@@ -1,0 +1,22 @@
+{
+  "manifest_version": 3,
+  "name": "HandRail (example)",
+  "version": "0.0.3",
+  "description": "Names unlabeled buttons and links on the current page, on your own computer.",
+  "minimum_chrome_version": "105",
+  "permissions": [
+    "activeTab",
+    "scripting"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "HandRail"
+  },
+  "optional_host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  }
+}

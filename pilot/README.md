@@ -116,3 +116,16 @@ evaluate.py review
 (reads human ratings and decides GO / NO-GO)
 """
 
+
+## Newer tools
+
+- `label_v2.py`: improved labeler. Uses the link, file name, form field or icon first, then the text model.
+- `icons.py`, `visual.py`: recognize icons from SVG code or a screenshot. Training scripts are in `icon-training/`.
+- `collect-training.mjs`, `prepare-training.mjs`: collect and prepare more labeled controls.
+- `browser/capture.mjs`: saves visible controls from public homepages using Chrome.
+
+Icon recognition needs the Cairo library and:
+
+```sh
+python3 -m pip install onnxruntime cairosvg opencv-python-headless
+```

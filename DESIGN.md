@@ -171,7 +171,7 @@ Later candidates include a Native Messaging shim, optional browser-native infere
 
 ## Getting started
 
-There is no installable extension build yet. The experimental quality-pilot harness is runnable locally. This repository establishes the design and implementation roadmap; installation and development commands will be added alongside working code.
+An early version of the extension is in [`extension/`](extension/README.md). The experimental quality-pilot harness is runnable locally.
 
 The [quality pilot](pilot/README.md) is in progress; a standalone rules-only extension follows the evaluation decision.
 

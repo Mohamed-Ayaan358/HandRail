@@ -6,3 +6,4 @@ pilot/data/corpus.jsonl
 pilot/data/collection.json
 pilot/data/tranco.csv
 pilot/results/runs/
+.DS_Store

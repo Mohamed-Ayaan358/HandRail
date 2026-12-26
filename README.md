@@ -1,6 +1,6 @@
 # HandRail
 
-A browser extension that names unlabeled buttons and links for screen readers. Everything runs on your computer.
+A Chrome extension that gives unlabeled buttons and links a name, so screen readers can announce them. Everything runs on your computer.
 
 ## Try it
 
@@ -10,26 +10,37 @@ A browser extension that names unlabeled buttons and links for screen readers. E
 
 More in the [extension README](extension/README.md).
 
-## How it works
+## How it works now
 
-- Rules read the link, nearby buttons, code and file names.
-- A small built-in model recognizes common icons.
-- If neither gives a clear answer, the control is left alone.
-- Names the page already has are never changed.
+1. HandRail finds visible buttons and links that have no name.
+2. Rules look for clues: tooltips, known sites, nearby buttons and words in the code.
+3. If they find nothing, a small icon model (AI) looks at the icon's shape. Its answer is used only when it is at least 85% sure.
+4. If there is still no name, more rules check the link address and image file name.
+5. With no clear answer, the control is left alone. Existing names are never changed.
+
+![HandRail finds buttons and links with no name, tries rules, then the icon model, then more rules. It adds the name it finds, or leaves the control alone.](docs/now.png)
 
 ## Status
 
-This is an early example and has not been tested with screen reader users.
+Early version, not yet tested with screen reader users.
 
-- [ ] **0. Quality pilot:** in progress ([pilot](pilot/README.md))
-- [ ] **1. Rules-only extension:** first version works; exporting findings is still to do
-- [ ] **2. Local text model**
-- [ ] **3. Scheduling**
-- [ ] **4. Desktop app**
-- [ ] **5. Image descriptions and developer tools**
-- [ ] **6. Evaluation and release**
+| Phase | Status |
+| --- | --- |
+| 0. [Quality pilot](pilot/README.md) | In progress |
+| 1. Rules-only extension, plus the icon model | Working; exporting findings is still to do |
+| 2. Local text model | Planned |
+| 3. Name what you will reach next first | Planned |
+| 4. Desktop app | Planned |
+| 5. Image descriptions and developer tools | Planned |
+| 6. Testing with screen reader users, and release | Planned |
 
-See the [design document](DESIGN.md) for the full plan.
+## Future work
+
+Rules and the icon model stay first. Harder cases would go to saved names, then to text and vision models in a desktop app on your computer.
+
+![Rules and the icon model work now. Planned: saved names, naming what you will reach next first, and a desktop app with local text and vision models.](docs/future.png)
+
+See the [design document](DESIGN.md) for the full plan. To edit the diagrams, open [handrail.drawio](docs/handrail.drawio) in draw.io.
 
 ## License
 

@@ -17,6 +17,8 @@ var handrail = globalThis.handrail || (() => {
     mail: 'Email', phone: 'Phone', calendar: 'Calendar', home: 'Home', info: 'Information', mic: 'Microphone', fullscreen: 'Expand', send: 'Send', chat: 'Chat', location: 'Location', edit: 'Edit', delete: 'Delete', refresh: 'Refresh',
     sun: 'Light theme', moon: 'Dark theme', facebook: 'Facebook', instagram: 'Instagram', 'x-logo': 'X', twitter: 'X', linkedin: 'LinkedIn', youtube: 'YouTube', tiktok: 'TikTok', github: 'GitHub', discord: 'Discord', whatsapp: 'WhatsApp', pinterest: 'Pinterest' };
 
+  const SLIDE = { en: 'Slide # of @', es: 'Diapositiva # de @', fr: 'Diapositive # sur @', de: 'Folie # von @', pt: 'Slide # de @', it: 'Diapositiva # di @' };
+
   const clean = s => (s || '').replace(/\s+/g, ' ').trim();
   const words = s => s.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().split(/[\W_]+/).filter(Boolean);
   const capital = s => s[0].toUpperCase() + s.slice(1);
@@ -65,6 +67,24 @@ var handrail = globalThis.handrail || (() => {
     return host.replace(/^www\./, '') === location.hostname.replace(/^www\./, '') && spelled && spelled !== key ? spelled : key.length <= 3 ? key.toUpperCase() : capital(key);
   }
 
+  // The site's own words inside the control, when they are hidden (often on narrow windows). Two or more pieces may be different states, so skip those.
+  function hiddenText(el) {
+    const parts = new Set(), walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    while (walk.nextNode()) if (!walk.currentNode.parentElement.closest('script,style,noscript,template')) parts.add(clean(walk.currentNode.data));
+    parts.delete('');
+    const [text] = parts;
+    return parts.size === 1 && text.length <= 40 && /\p{L}{2}/u.test(text) && !/loading|error|[<>{}]/i.test(text) ? text : '';
+  }
+  // Empty buttons in a row under a slider: "Slide 2 of 5".
+  function slide(el, lang) {
+    if (!SLIDE[lang] || !el.matches('button,[role=button],[role=tab]') || el.querySelector('svg,img') || el.offsetWidth > 60 || el.offsetHeight > 40) return '';
+    const item = el.parentElement.localName === 'li' ? el.parentElement : el, row = item.parentElement;
+    const dots = [...row.children].map(n => n === item || item === el ? n : n.firstElementChild).map(n => n === item ? el : n).filter(n => n?.localName === el.localName && !clean(n.textContent) && !n.querySelector('svg,img'));
+    const near = words([el, item, row, row.parentElement].map(n => n?.getAttribute('class') || '').join(' '));
+    if (dots.length < 3 || dots.length > 100 || !dots.includes(el) || !near.some(w => /^(dots?|bullets?|indicators?|slides?|slider|slideshow|carousel|swiper|slick|splide|glide|flickity)$/.test(w))) return '';
+    return SLIDE[lang].replace('#', dots.indexOf(el) + 1).replace('@', dots.length);
+  }
+
   // Returns { name, why } or null.
   function suggest(el) {
     const lang = (document.documentElement.lang || 'en').slice(0, 2).toLowerCase(), names = NAMES[lang]?.split('|'), english = lang === 'en';
@@ -76,6 +96,10 @@ var handrail = globalThis.handrail || (() => {
     const shown = clean(el.innerText);
     if (/\p{L}{2}/u.test(shown) && shown.length <= 60) return { name: shown, why: 'its visible text' };
     if (clean(el.dataset.tooltip)) return { name: clean(el.dataset.tooltip), why: 'its tooltip' };
+    const hidden = hiddenText(el);
+    if (hidden) return { name: hidden, why: 'its hidden text' };
+    const dot = slide(el, lang);
+    if (dot) return { name: dot, why: 'its place in the slider' };
 
     if (link && /^https?:$/.test(link.protocol)) {
       const service = Object.entries(SERVICES).find(([h]) => link.hostname === h || link.hostname.endsWith(`.${h}`));
@@ -110,6 +134,7 @@ var handrail = globalThis.handrail || (() => {
       if (front && other) return { name: siteName(link.hostname), why: 'where it links' };
       // Many scripted links point at the front page, so only call it "home" when it looks like a logo.
       if (front) return /logo|brand/i.test(el.outerHTML.slice(0, 3000)) ? { name: english ? `${siteName(location.hostname)} home` : siteName(location.hostname), why: 'its logo and link' } : null;
+      if (samePage && !link.hash && own.includes('logo')) return { name: english ? `${siteName(location.hostname)} home` : siteName(location.hostname), why: 'its logo and link' };
       const text = !samePage && slug(link.href, 3);
       if (text) return { name: text, why: 'where it links' };
     }

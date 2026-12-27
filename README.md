@@ -2,6 +2,8 @@
 
 A Chrome extension that gives unlabeled buttons and links a name, so screen readers can announce them. Everything runs on your computer.
 
+![A demo shop page with icon buttons that have no names, next to the HandRail popup listing the names it added, such as Search, Favorite and Shopping cart.](docs/demo.png)
+
 ## Try it
 
 1. Open `chrome://extensions` and turn on **Developer mode**.
@@ -13,7 +15,7 @@ More in the [extension README](extension/README.md).
 ## How it works now
 
 1. HandRail finds visible buttons and links that have no name.
-2. Rules look for clues: tooltips, known sites, nearby buttons and words in the code.
+2. Rules look for clues: hidden text, tooltips, known sites, nearby buttons, slider position and words in the code.
 3. If they find nothing, a small icon model (AI) looks at the icon's shape. Its answer is used only when it is at least 85% sure.
 4. If there is still no name, more rules check the link address and image file name.
 5. With no clear answer, the control is left alone. Existing names are never changed.

@@ -10,6 +10,19 @@ A Chrome extension that gives unlabeled buttons and links a name, so screen read
 2. Choose **Load unpacked** and pick the `extension` folder.
 3. Open a page, click HandRail in the toolbar, and press **Name unlabeled controls**.
 
+### Test it on the demo page
+
+1. Run this, and leave it running:
+
+   ```sh
+   cd extension
+   python3 -m http.server 8000
+   ```
+
+2. Open <http://localhost:8000/demo.html> and run HandRail with the Newsletter buttons on screen.
+
+It should add 10 names and leave the squiggle button alone.
+
 More in the [extension README](extension/README.md).
 
 ## How it works now

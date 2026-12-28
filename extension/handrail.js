@@ -85,10 +85,19 @@ var handrail = globalThis.handrail || (() => {
     return SLIDE[lang].replace('#', dots.indexOf(el) + 1).replace('@', dots.length);
   }
 
+  const language = () => (document.documentElement.lang || 'en').slice(0, 2).toLowerCase();
+  const say = (key, why) => { const names = NAMES[language()]?.split('|'); return names ? { name: names[KEYS.indexOf(key)], why } : null; };
+  // The name for an icon the recognizer is sure about, from either stage.
+  function iconName(el, icon) {
+    if (!icon || icon.confidence < .85 || icon.name === 'other') return null;
+    const key = ICON_KEYS[icon.name] || icon.name, arrow = icon.name in ICON_KEYS, name = ICON_ENGLISH[icon.name];
+    if (KEYS.includes(key) && !(el.localName === 'a' && arrow)) return say(key, 'its icon');
+    return !arrow && name && (language() === 'en' || /^[A-Z]\w*[A-Z]|^X$|Facebook|Instagram|Discord|Pinterest/.test(name)) ? { name, why: 'its icon' } : null;
+  }
+
   // Returns { name, why } or null.
   function suggest(el) {
-    const lang = (document.documentElement.lang || 'en').slice(0, 2).toLowerCase(), names = NAMES[lang]?.split('|'), english = lang === 'en';
-    const say = (key, why) => names ? { name: names[KEYS.indexOf(key)], why } : null;
+    const lang = language(), english = lang === 'en';
     const link = el.localName === 'a' ? el : null, own = words(`${el.getAttribute('class') || ''} ${el.id}`);
     const inside = [...el.querySelectorAll('*')].slice(0, 40).flatMap(n => words(`${n.getAttribute('class') || ''} ${n.id}`));
     const near = [...(el.parentElement?.children || [])].filter(n => n !== el && n.matches(CONTROLS)).map(nameOf).filter(n => n && n.length < 60);
@@ -120,12 +129,8 @@ var handrail = globalThis.handrail || (() => {
     }
     const svgs = [...el.querySelectorAll('svg')].filter(s => s.getBoundingClientRect().width > 0 && !s.parentElement.closest('svg'));
     if (svgs.length === 1) {
-      const icon = handrailIcons.recognize(svgs[0]);
-      if (icon && icon.confidence >= .85 && icon.name !== 'other') {
-        const key = ICON_KEYS[icon.name] || icon.name;
-        if (KEYS.includes(key) && !(link && icon.name in ICON_KEYS)) return say(key, 'its icon');
-        if (!(icon.name in ICON_KEYS) && ICON_ENGLISH[icon.name] && (english || /^[A-Z]\w*[A-Z]|^X$|Facebook|Instagram|Discord|Pinterest/.test(ICON_ENGLISH[icon.name]))) return { name: ICON_ENGLISH[icon.name], why: 'its icon' };
-      }
+      const icon = iconName(el, handrailIcons.recognize(svgs[0]));
+      if (icon) return icon;
     }
     if ((!link || samePage) && el.getAttribute('aria-haspopup') !== 'listbox' && (own.includes('menu') || [...own, ...inside].some(w => /^(hamburger|burger)$/.test(w)))) return say('menu', 'its code');
 
@@ -145,6 +150,8 @@ var handrail = globalThis.handrail || (() => {
 
   // What the control looked like when it was named. If this changes, the name may be wrong.
   const look = el => { const c = el.cloneNode(true); c.removeAttribute('aria-label'); return c.outerHTML; };
+  // Icons drawn with CSS can change without the control's code changing, so compare those too.
+  const drawn = el => look(el) + [el, ...el.querySelectorAll('*')].slice(0, 20).flatMap(n => ['', '::before', '::after'].map(p => { const s = getComputedStyle(n, p); return s.display + s.content + s.backgroundImage + s.backgroundPosition + (s.maskImage || s.webkitMaskImage); })).join();
   const declined = new WeakSet();
   let unknown = 0;
 
@@ -152,15 +159,45 @@ var handrail = globalThis.handrail || (() => {
     const found = [...document.querySelectorAll(CONTROLS)].slice(0, 5000).filter(el => (again || !declined.has(el)) && !nested(el) && visible(el) && !hasName(el));
     // Decide every name first, so names added now are not used as evidence for each other.
     const plans = found.map(el => [el, suggest(el)]);
-    for (const [el, plan] of plans) if (plan?.name) {
-      declined.delete(el);
-      added.push({ el, ...plan, look: look(el), before: el.getAttribute('aria-label'), active: true });
-      el.setAttribute('aria-label', plan.name);
-    }
+    for (const [el, plan] of plans) if (plan?.name) add(el, plan, look);
+    if (again) tried = new WeakMap();
     unknown = plans.filter(([, plan]) => !plan?.name).length;
     return state();
   }
-  const state = () => ({ unknown, items: added.map(({ name, why, active }, id) => ({ id, name, why, active })) });
+  function add(el, plan, view) {
+    declined.delete(el);
+    added.push({ el, ...plan, view, look: view(el), before: el.getAttribute('aria-label'), active: true });
+    el.setAttribute('aria-label', plan.name);
+  }
+
+  // Stage 2 of the icon recognizer. First list the unnamed controls that are fully on screen and not covered by anything.
+  let tried = new WeakMap(), waiting = [], request = 0, away = 0;
+  function toLookAt() {
+    waiting = []; away = 0;
+    for (const el of [...document.querySelectorAll(CONTROLS)].slice(0, 5000)) {
+      const r = el.getBoundingClientRect();
+      if (Math.max(r.width, r.height) > 200 || declined.has(el) || nested(el) || !visible(el) || hasName(el)) continue;
+      if (r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight || waiting.length >= 40) { away++; continue; }
+      const clear = [[.5, .5], [.2, .2], [.8, .8]].every(([x, y]) => el.contains(document.elementFromPoint(r.x + r.width * x, r.y + r.height * y)));
+      const now = clear && drawn(el), before = tried.get(el);
+      if (clear && !(before?.now === now && before.times >= 2)) waiting.push({ el, now, x: r.x, y: r.y, w: r.width, h: r.height });
+    }
+    return waiting.length ? { request: ++request, width: innerWidth, height: innerHeight, boxes: waiting.map(({ x, y, w, h }) => ({ x, y, w, h })) } : null;
+  }
+  // Then name them from what stage 2 saw, unless the page moved or changed while the picture was taken.
+  function saw(answer) {
+    // An older request's answer belongs to a different list of controls.
+    if (answer?.request === request) answer.icons.forEach((icon, i) => {
+      const { el, now, x, y } = waiting[i] || {}, r = el?.getBoundingClientRect();
+      if (!el?.isConnected || Math.abs(r.x - x) > 1 || Math.abs(r.y - y) > 1 || hasName(el) || drawn(el) !== now) return;
+      const plan = iconName(el, icon);
+      if (plan) { add(el, plan, drawn); unknown = Math.max(0, unknown - 1); }
+      else tried.set(el, { now, times: (tried.get(el)?.now === now ? tried.get(el).times : 0) + 1 });
+    });
+    if (answer?.request === request) waiting = [];
+    return state();
+  }
+  const state = () => ({ unknown, away, items: added.map(({ name, why, active }, id) => ({ id, name, why, active })) });
   function restore(item) {
     if (item.el.getAttribute('aria-label') === item.name) { if (item.before === null) item.el.removeAttribute('aria-label'); else item.el.setAttribute('aria-label', item.before); }
     item.active = false;
@@ -170,7 +207,7 @@ var handrail = globalThis.handrail || (() => {
   }
   // Drop names whose control has changed or gone, e.g. a play button that became a pause button.
   function refresh() {
-    for (const item of added) if (item.active && (!item.el.isConnected || item.el.getAttribute('aria-label') !== item.name || look(item.el) !== item.look)) restore(item);
+    for (const item of added) if (item.active && (!item.el.isConnected || item.el.getAttribute('aria-label') !== item.name || item.view(item.el) !== item.look)) restore(item);
   }
   // Scroll to the control, focus it, and outline it for two seconds. The outline is drawn on top, so the control itself isn't changed.
   function show(id) {
@@ -184,6 +221,6 @@ var handrail = globalThis.handrail || (() => {
     document.documentElement.append(box);
     setTimeout(() => box.remove(), 2000);
   }
-  return { run, undo, refresh, state, show, unnamed: () => [...document.querySelectorAll(CONTROLS)].slice(0, 5000).some(el => !declined.has(el) && !nested(el) && visible(el) && !hasName(el)) };
+  return { run, toLookAt, saw, undo, refresh, state, show, unnamed: () => [...document.querySelectorAll(CONTROLS)].slice(0, 5000).some(el => !declined.has(el) && !nested(el) && visible(el) && !hasName(el)) };
 })();
 globalThis.handrail = handrail;

@@ -12,6 +12,8 @@
       if (handrail.unnamed()) {
         if (!ready) { handrailIcons.load(await chrome.runtime.sendMessage('weights')); ready = true; }
         handrail.run();
+        const request = handrail.toLookAt();
+        if (request) handrail.saw(await chrome.runtime.sendMessage(request));
       }
     } catch { watch.disconnect(); /* the extension was reloaded or turned off */ }
     busy = false;
@@ -25,5 +27,7 @@
   const watch = new MutationObserver(soon);
   watch.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'href', 'src', 'd', 'hidden', 'style', 'aria-expanded'] });
   document.addEventListener('visibilitychange', soon);
+  // Stage 2 of the icon recognizer only sees what is on screen, so look again after scrolling.
+  document.addEventListener('scroll', soon, { passive: true, capture: true });
   soon();
 })();

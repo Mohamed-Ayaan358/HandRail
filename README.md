@@ -16,11 +16,14 @@ More in the [extension README](extension/README.md).
 
 1. HandRail finds visible buttons and links that have no name.
 2. Rules look for clues: hidden text, tooltips, known sites, nearby buttons, slider position and words in the code.
-3. If they find nothing, a small icon model (AI) looks at the icon's shape. Its answer is used only when it is at least 85% sure.
+3. If they find nothing, the **icon recognizer** (AI) takes over. Stage 1 reads the icon from the page's code.
 4. If there is still no name, more rules check the link address and image file name.
-5. With no clear answer, the control is left alone. Existing names are never changed.
+5. Stage 2 of the icon recognizer looks at what is left on screen, however the icon was drawn.
+6. With no clear answer, the control is left alone. Existing names are never changed.
 
-![HandRail finds buttons and links with no name, tries rules, then the icon model, then more rules. It adds the name it finds, or leaves the control alone.](docs/now.png)
+The icon recognizer's answer is used only when it is at least 85% sure.
+
+![HandRail finds buttons and links with no name, tries rules, icon recognizer stage 1, more rules, then icon recognizer stage 2. It adds the name it finds, or leaves the control alone.](docs/now.png)
 
 ## Status
 
@@ -29,7 +32,7 @@ Early version, not yet tested with screen reader users.
 | Phase | Status |
 | --- | --- |
 | 0. [Quality pilot](pilot/README.md) | In progress |
-| 1. Rules-only extension, plus the icon model | Working; exporting findings is still to do |
+| 1. Rules-only extension, plus the icon recognizer | Working; exporting findings is still to do |
 | 2. Local text model | Planned |
 | 3. Name what you will reach next first | Planned |
 | 4. Desktop app | Planned |
@@ -38,9 +41,9 @@ Early version, not yet tested with screen reader users.
 
 ## Future work
 
-Rules and the icon model stay first. Harder cases would go to saved names, then to text and vision models in a desktop app on your computer.
+Rules and the icon recognizer stay first. Harder cases would go to saved names, then to text and vision models in a desktop app on your computer.
 
-![Rules and the icon model work now. Planned: saved names, naming what you will reach next first, and a desktop app with local text and vision models.](docs/future.png)
+![Rules and the icon recognizer work now. Planned: saved names, naming what you will reach next first, and a desktop app with local text and vision models.](docs/future.png)
 
 See the [design document](DESIGN.md) for the full plan. To edit the diagrams, open [handrail.drawio](docs/handrail.drawio) in draw.io.
 

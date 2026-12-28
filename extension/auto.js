@@ -10,7 +10,7 @@
     try {
       handrail.refresh();
       if (handrail.unnamed()) {
-        if (!ready) { handrailIcons.load(await chrome.runtime.sendMessage('weights')); ready = true; }
+        if (!ready) { handrail.hint((await chrome.storage.local.get('hint')).hint === true); handrailIcons.load(await chrome.runtime.sendMessage('weights')); ready = true; }
         handrail.run();
         const request = handrail.toLookAt();
         if (request) handrail.saw(await chrome.runtime.sendMessage(request));
@@ -27,6 +27,7 @@
   const watch = new MutationObserver(soon);
   watch.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'href', 'src', 'd', 'hidden', 'style', 'aria-expanded'] });
   document.addEventListener('visibilitychange', soon);
+  chrome.storage.onChanged.addListener(changes => { if (changes.hint) handrail.hint(changes.hint.newValue === true); });
   // Stage 2 of the icon recognizer only sees what is on screen, so look again after scrolling.
   document.addEventListener('scroll', soon, { passive: true, capture: true });
   soon();

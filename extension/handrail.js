@@ -151,8 +151,29 @@ var handrail = globalThis.handrail || (() => {
     return text ? { name: text, why: 'its image file' } : null;
   }
 
+  // Optional hint, read after the name, so a guess doesn't sound like the site's own label.
+  const HINT = { en: 'suggested by HandRail', es: 'sugerido por HandRail', fr: 'suggéré par HandRail', de: 'Vorschlag von HandRail', pt: 'sugerido pelo HandRail', it: 'suggerito da HandRail' };
+  const HINTS = new Set(Object.values(HINT));
+  let hinting = false;
+  function setHint(el, on) {
+    if (HINTS.has(el.getAttribute('aria-description'))) el.removeAttribute('aria-description');
+    if (on && !el.hasAttribute('aria-description') && !el.hasAttribute('aria-describedby')) el.setAttribute('aria-description', HINT[language()] || HINT.en);
+  }
+  function hint(on) {
+    hinting = on;
+    for (const item of added) if (item.active) setHint(item.el, on);
+  }
+
+  // Controls given a temporary tabindex so that Show can focus them.
+  const lent = new WeakSet();
   // What the control looked like when it was named. If this changes, the name may be wrong.
-  const look = el => { const c = el.cloneNode(true); c.removeAttribute('aria-label'); return c.outerHTML; };
+  const look = el => {
+    const c = el.cloneNode(true);
+    c.removeAttribute('aria-label');
+    if (HINTS.has(c.getAttribute('aria-description'))) c.removeAttribute('aria-description');
+    if (lent.has(el)) c.removeAttribute('tabindex');
+    return c.outerHTML;
+  };
   // Icons drawn with CSS can change without the control's code changing, so compare those too.
   const drawn = el => look(el) + [el, ...el.querySelectorAll('*')].slice(0, 20).flatMap(n => ['', '::before', '::after'].map(p => { const s = getComputedStyle(n, p); return s.display + s.content + s.backgroundImage + s.backgroundPosition + (s.maskImage || s.webkitMaskImage); })).join();
   const declined = new WeakSet();
@@ -171,12 +192,16 @@ var handrail = globalThis.handrail || (() => {
     declined.delete(el);
     added.push({ el, ...plan, view, look: view(el), before: el.getAttribute('aria-label'), active: true });
     el.setAttribute('aria-label', plan.name);
+    setHint(el, hinting);
   }
 
   // Stage 2 of the icon recognizer. First list the unnamed controls that are fully on screen and not covered by anything.
-  let tried = new WeakMap(), waiting = [], request = 0, away = 0;
+  // Each request keeps its own list, because the popup and "Always run" may ask at the same time.
+  let tried = new WeakMap(), request = 0, away = 0;
+  const asked = new Map();
   function toLookAt() {
-    waiting = []; away = 0;
+    const waiting = [];
+    away = 0;
     for (const el of [...document.querySelectorAll(CONTROLS)].slice(0, 5000)) {
       const r = el.getBoundingClientRect();
       if (Math.max(r.width, r.height) > 200 || declined.has(el) || nested(el) || !visible(el) || hasName(el)) continue;
@@ -185,24 +210,28 @@ var handrail = globalThis.handrail || (() => {
       const now = clear && drawn(el), before = tried.get(el);
       if (clear && !(before?.now === now && before.times >= 2)) waiting.push({ el, now, x: r.x, y: r.y, w: r.width, h: r.height });
     }
-    return waiting.length ? { request: ++request, width: innerWidth, height: innerHeight, boxes: waiting.map(({ x, y, w, h }) => ({ x, y, w, h })) } : null;
+    if (!waiting.length) return null;
+    asked.set(++request, waiting);
+    asked.delete(request - 10);
+    return { request, width: innerWidth, height: innerHeight, boxes: waiting.map(({ x, y, w, h }) => ({ x, y, w, h })) };
   }
   // Then name them from what stage 2 saw, unless the page moved or changed while the picture was taken.
   function saw(answer) {
-    // An older request's answer belongs to a different list of controls.
-    if (answer?.request === request) answer.icons.forEach((icon, i) => {
+    const waiting = asked.get(answer?.request) || [];
+    asked.delete(answer?.request);
+    if (waiting.length) answer.icons.forEach((icon, i) => {
       const { el, now, x, y } = waiting[i] || {}, r = el?.getBoundingClientRect();
       if (!el?.isConnected || Math.abs(r.x - x) > 1 || Math.abs(r.y - y) > 1 || hasName(el) || drawn(el) !== now) return;
       const plan = iconName(el, icon);
       if (plan) { add(el, plan, drawn); unknown = Math.max(0, unknown - 1); }
       else tried.set(el, { now, times: (tried.get(el)?.now === now ? tried.get(el).times : 0) + 1 });
     });
-    if (answer?.request === request) waiting = [];
     return state();
   }
   const state = () => ({ unknown, away, items: added.map(({ name, why, active }, id) => ({ id, name, why, active })) });
   function restore(item) {
     if (item.el.getAttribute('aria-label') === item.name) { if (item.before === null) item.el.removeAttribute('aria-label'); else item.el.setAttribute('aria-label', item.before); }
+    setHint(item.el, false);
     item.active = false;
   }
   function undo(id) {
@@ -212,18 +241,24 @@ var handrail = globalThis.handrail || (() => {
   function refresh() {
     for (const item of added) if (item.active && (!item.el.isConnected || item.el.getAttribute('aria-label') !== item.name || item.view(item.el) !== item.look)) restore(item);
   }
-  // Scroll to the control, focus it, and outline it for two seconds. The outline is drawn on top, so the control itself isn't changed.
+  // Scroll to the control, focus it so a screen reader reads it out, and outline it for four seconds. The outline is drawn on top, so the control itself isn't changed.
   function show(id) {
     const el = added[id]?.el;
     if (!el?.isConnected) return;
     el.scrollIntoView({ block: 'center' });
     el.focus();
+    if (document.activeElement !== el && !el.hasAttribute('tabindex')) {
+      lent.add(el);
+      el.tabIndex = -1;
+      el.focus();
+      el.addEventListener('blur', () => { el.removeAttribute('tabindex'); lent.delete(el); }, { once: true });
+    }
     const r = el.getBoundingClientRect(), box = document.createElement('div');
     box.setAttribute('aria-hidden', 'true');
     box.style.cssText = `all:initial;position:fixed;left:${r.x - 5}px;top:${r.y - 5}px;width:${r.width + 4}px;height:${r.height + 4}px;border:3px solid #d6006c;border-radius:6px;box-shadow:0 0 0 2px #fff;pointer-events:none;z-index:2147483647`;
     document.documentElement.append(box);
-    setTimeout(() => box.remove(), 2000);
+    setTimeout(() => box.remove(), 4000);
   }
-  return { run, toLookAt, saw, undo, refresh, state, show, unnamed: () => [...document.querySelectorAll(CONTROLS)].slice(0, 5000).some(el => !declined.has(el) && !nested(el) && visible(el) && !hasName(el)) };
+  return { run, hint, toLookAt, saw, undo, refresh, state, show, unnamed: () => [...document.querySelectorAll(CONTROLS)].slice(0, 5000).some(el => !declined.has(el) && !nested(el) && visible(el) && !hasName(el)) };
 })();
 globalThis.handrail = handrail;

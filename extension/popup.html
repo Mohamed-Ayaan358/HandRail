@@ -3,24 +3,32 @@
 <meta charset="utf-8">
 <title>HandRail</title>
 <style>
-  :root { color-scheme: light dark; }
-  body { width: 340px; margin: 0; padding: 14px; font: 14px/1.45 system-ui, sans-serif; }
+  :root { color-scheme: light dark; --focus: #0b57d0; }
+  @media (prefers-color-scheme: dark) { :root { --focus: #8ab4f8; } }
+  body { background: Canvas; color: CanvasText; width: 340px; margin: 0; padding: 14px; font: 14px/1.45 system-ui, sans-serif; }
   h1 { font-size: 16px; margin: 0 0 10px; }
   p { margin: 10px 0; }
   button { font: inherit; min-height: 32px; padding: 4px 10px; cursor: pointer; }
-  button:focus-visible { outline: 3px solid Highlight; outline-offset: 2px; }
+  button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
   #run { width: 100%; min-height: 40px; font-weight: 600; }
-  label { display: flex; gap: 8px; align-items: center; min-height: 32px; margin-top: 8px; }
-  ul { list-style: none; margin: 0; padding: 0; margin-top: 10px; max-height: 300px; overflow: auto; }
+  label { display: flex; gap: 8px; align-items: center; min-height: 32px; }
+  #run + label { margin-top: 8px; }
+  input { width: 18px; height: 18px; margin: 0; flex: none; }
+  input:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+  ul { list-style: none; margin: 0; padding: 0; margin-top: 10px; max-height: 250px; overflow: auto; }
   li { display: flex; gap: 6px; align-items: center; padding: 8px 2px; border-top: 1px solid color-mix(in srgb, currentColor 20%, transparent); }
   li div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-  small { display: block; opacity: .75; }
+  small { display: block; color: color-mix(in srgb, CanvasText 75%, Canvas); }
 </style>
+<main>
 <h1>HandRail</h1>
-<button id="run">Name unlabeled controls</button>
+<button id="run" autofocus>Name unlabeled controls</button>
 <label><input type="checkbox" id="always"> Always run, on every site</label>
+<label><input type="checkbox" id="hint"> Say “suggested by HandRail” after each name</label>
 <p id="status" role="status"></p>
 <button id="undo" hidden>Undo all</button>
 <ul id="list" aria-label="Names added"></ul>
+<p><small id="keys"></small></p>
+</main>
 <script src="popup.js"></script>
 </html>

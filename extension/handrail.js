@@ -121,10 +121,13 @@ var handrail = globalThis.handrail || (() => {
     const samePage = link && link.origin === location.origin && link.pathname === location.pathname;
     if (!link || samePage || el.getAttribute('role') === 'button') {
       const states = new Set([...own, ...inside]), toggle = states.has('open') && states.has('close') || states.has('play') && states.has('pause');
-      const action = !toggle && ACTIONS.find(([, test]) => own.some(w => test.test(w)));
+      // Code such as "search-camera" or "search-clear" is something next to a search box, not the search button.
+      const beside = ['camera', 'mic', 'microphone', 'voice', 'visual', 'clear', 'reset', 'filter'].some(w => states.has(w));
+      const actions = toggle ? [] : ACTIONS.filter(([key]) => !(beside && key === 'search'));
+      const action = actions.find(([, test]) => own.some(w => test.test(w)));
       // "menu" is a common word in code, so look for something more specific first.
       if (action && action[0] !== 'menu') return say(action[0], 'its code');
-      const specific = !toggle && ACTIONS.find(([key, test]) => key !== 'menu' && inside.some(w => test.test(w)));
+      const specific = actions.find(([key, test]) => key !== 'menu' && inside.some(w => test.test(w)));
       if (specific) return say(specific[0], 'its code');
     }
     const svgs = [...el.querySelectorAll('svg')].filter(s => s.getBoundingClientRect().width > 0 && !s.parentElement.closest('svg'));

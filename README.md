@@ -49,12 +49,12 @@ Early version, not yet tested with screen reader users.
 | 2. Local text model | Planned |
 | 3. Name what you will reach next first | Planned |
 | 4. Desktop app | Planned |
-| 5. Image descriptions and developer tools | Planned |
+| 5. Image descriptions and developer tools | First version of descriptions works, off by default ([setup](extension/README.md#describe-pictures-optional)) |
 | 6. Testing with screen reader users, and release | Planned |
 
 ## Future work
 
-Rules and the icon recognizer stay first. Harder cases would go to saved names, then to text and vision models in a desktop app on your computer.
+Rules and the icon recognizer stay first. Harder cases would go to saved names, then to text and vision models in a desktop app on your computer. For now, the vision model needs Ollama.
 
 ![Rules and the icon recognizer work now. Planned: saved names, naming what you will reach next first, and a desktop app with local text and vision models.](docs/future.png)
 

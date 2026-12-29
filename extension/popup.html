@@ -15,7 +15,7 @@
   #run + label { margin-top: 8px; }
   input { width: 18px; height: 18px; margin: 0; flex: none; }
   input:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
-  ul { list-style: none; margin: 0; padding: 0; margin-top: 10px; max-height: 250px; overflow: auto; }
+  ul { list-style: none; margin: 0; padding: 0; margin-top: 10px; max-height: 218px; overflow: auto; }
   li { display: flex; gap: 6px; align-items: center; padding: 8px 2px; border-top: 1px solid color-mix(in srgb, currentColor 20%, transparent); }
   li div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   small { display: block; color: color-mix(in srgb, CanvasText 75%, Canvas); }
@@ -25,6 +25,7 @@
 <button id="run" autofocus>Name unlabeled controls</button>
 <label><input type="checkbox" id="always"> Always run, on every site</label>
 <label><input type="checkbox" id="hint"> Say “suggested by HandRail” after each name</label>
+<label><input type="checkbox" id="pictures"> Describe pictures (needs Ollama on this computer)</label>
 <p id="status" role="status"></p>
 <button id="undo" hidden>Undo all</button>
 <ul id="list" aria-label="Names added"></ul>

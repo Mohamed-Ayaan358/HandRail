@@ -184,7 +184,7 @@ var handrail = globalThis.handrail || (() => {
     // Decide every name first, so names added now are not used as evidence for each other.
     const plans = found.map(el => [el, suggest(el)]);
     for (const [el, plan] of plans) if (plan?.name) add(el, plan, look);
-    if (again) tried = new WeakMap();
+    if (again) { tried = new WeakMap(); shown = new WeakMap(); }
     unknown = plans.filter(([, plan]) => !plan?.name).length;
     return state();
   }
@@ -228,6 +228,40 @@ var handrail = globalThis.handrail || (() => {
     });
     return state();
   }
+  // Pictures without any description, for the optional local model. An empty alt means the site marked the picture as decoration,
+  // and a picture inside a link or button is part of that control's name, so both are left alone.
+  let shown = new WeakMap(), current = null;
+  const sameSource = el => el.currentSrc;
+  const undescribed = el => !el.hasAttribute('alt') && !el.closest(CONTROLS) && !['role', 'title', 'aria-label', 'aria-labelledby', 'aria-describedby', 'aria-description'].some(a => el.hasAttribute(a))
+    && !el.closest('[role=img]') && el.complete && el.naturalWidth > 0 && visible(el) && !declined.has(el) && shown.get(el) !== el.currentSrc;
+  const onScreen = el => {
+    const r = el.getBoundingClientRect();
+    return r.width >= 120 && r.height >= 90 && r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight
+      && [[.5, .5], [.2, .2], [.8, .8], [.2, .8], [.8, .2]].every(([x, y]) => document.elementFromPoint(r.x + r.width * x, r.y + r.height * y) === el);
+  };
+  const pictures = () => language() === 'en' ? [...document.images].filter(el => undescribed(el) && onScreen(el)).length : -1;
+  // The next picture to describe: where it is, and the text around it.
+  function nextPicture() {
+    const el = [...document.images].find(el => undescribed(el) && onScreen(el));
+    if (!el) return null;
+    shown.set(el, el.currentSrc);
+    const r = el.getBoundingClientRect();
+    let near = el.parentElement;
+    while (near.parentElement && near.parentElement !== document.body && clean(near.innerText).length < 20 && near.parentElement.querySelectorAll('img').length < 4) near = near.parentElement;
+    const heading = [...document.querySelectorAll('h1,h2,h3')].filter(h => h.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING).pop();
+    current = { el, x: r.x, y: r.y, source: el.currentSrc };
+    return { width: innerWidth, height: innerHeight, box: { x: r.x, y: r.y, w: r.width, h: r.height },
+      title: clean(document.title).slice(0, 150), heading: clean(heading?.innerText || '').slice(0, 150), nearby: clean(near.innerText || '').slice(0, 300) };
+  }
+  // Whether the page stayed still while the picture was taken. If not, the picture may show something else.
+  const still = () => { const r = current?.el.getBoundingClientRect(); return !!r && Math.abs(r.x - current.x) <= 1 && Math.abs(r.y - current.y) <= 1 && current.el.currentSrc === current.source; };
+  function described(text) {
+    const { el, source } = current || {};
+    current = null;
+    if (text && el?.isConnected && el.currentSrc === source && !el.hasAttribute('alt') && !el.hasAttribute('aria-label')) add(el, { name: text, why: 'the local model' }, sameSource);
+    return state();
+  }
+
   const state = () => ({ unknown, away, items: added.map(({ name, why, active }, id) => ({ id, name, why, active })) });
   function restore(item) {
     if (item.el.getAttribute('aria-label') === item.name) { if (item.before === null) item.el.removeAttribute('aria-label'); else item.el.setAttribute('aria-label', item.before); }
@@ -259,6 +293,6 @@ var handrail = globalThis.handrail || (() => {
     document.documentElement.append(box);
     setTimeout(() => box.remove(), 4000);
   }
-  return { run, hint, toLookAt, saw, undo, refresh, state, show, unnamed: () => [...document.querySelectorAll(CONTROLS)].slice(0, 5000).some(el => !declined.has(el) && !nested(el) && visible(el) && !hasName(el)) };
+  return { run, hint, toLookAt, saw, pictures, nextPicture, still, described, undo, refresh, state, show, unnamed: () => [...document.querySelectorAll(CONTROLS)].slice(0, 5000).some(el => !declined.has(el) && !nested(el) && visible(el) && !hasName(el)) };
 })();
 globalThis.handrail = handrail;

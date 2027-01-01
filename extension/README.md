@@ -7,7 +7,8 @@ Names visible buttons and links that have no name, shows where each name came fr
 - Open it with **Alt+Shift+H** (**Option+Shift+H** on a Mac). Change this at `chrome://extensions/shortcuts`.
 - **Show** closes the popup and moves you to the control, so a screen reader reads it out.
 - An optional setting adds "suggested by HandRail" after each name, so a guess doesn't sound like the site's own label.
-- Names last until the page reloads.
+- Under **Always run**, you can skip single sites.
+- For each site it saves icon names from stage 2, picture descriptions, and names you undo, so they stay that way next time. They are kept on your computer for up to 30 days, never in private windows, and **Forget saved names** removes them. Everything else is worked out again on each visit.
 - Not covered yet: form fields.
 - Action names such as "Close" work in English, Spanish, French, German, Portuguese and Italian.
 
@@ -33,6 +34,7 @@ Descriptions can be wrong. In a first test, 25 of 27 were good and none were mis
 - `handrail.js`: the rules
 - `icons.js`: the icon recognizer (`icons-stage1.bin`, `icons-stage2.bin`)
 - `background.js`: takes the picture for stage 2, and turns **Always run** on and off
+- `memory.js`: reads and saves names for each site
 - `auto.js`: runs on each page while **Always run** is on
 
 To try the demo page, run this here and open `http://localhost:8000/demo.html`:

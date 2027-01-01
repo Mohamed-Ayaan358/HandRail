@@ -1,7 +1,7 @@
 importScripts('icons.js');
 // "Always run" is on exactly while the extension holds permission for all sites.
 const SITES = { origins: ['http://*/*', 'https://*/*'] };
-const SCRIPT = { id: 'auto', matches: SITES.origins, js: ['icons.js', 'handrail.js', 'auto.js'], runAt: 'document_idle' };
+const SCRIPT = { id: 'auto', matches: SITES.origins, js: ['icons.js', 'handrail.js', 'memory.js', 'auto.js'], runAt: 'document_idle' };
 
 async function sync() {
   const on = await chrome.permissions.contains(SITES), registered = (await chrome.scripting.getRegisteredContentScripts({ ids: ['auto'] })).length > 0;
@@ -22,6 +22,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
   else if (message.box) inTurn(() => cut(message, message.tab)).then(reply, () => reply(null));
   else if (message.picture) describe(message).then(reply);
   else if (message === 'model') ready().then(reply);
+  else if (message.save) remember(message).then(reply);
   else return;
   return true;
 });
@@ -108,3 +109,30 @@ async function describe({ picture, title, heading, nearby }) {
     return { text: done_reason === 'length' || text.length > 250 || text.length < 8 || /\bunknown\b|screen reader|[<>{}]/i.test(text) ? '' : text };
   } catch { return { failed: true }; }
 }
+
+// What HandRail saves for a site, under its address: names { key: [name, day] }, removed names { key: day }, and whether "Always run" skips it.
+// Entries are dropped after 30 days, because sites change.
+const today = () => Math.floor(Date.now() / 864e5);
+let saving = Promise.resolve();
+function remember({ origin, save }) {
+  // One at a time, so two tabs can't overwrite each other.
+  return saving = saving.then(async () => {
+    const key = `site ${origin}`, old = (await chrome.storage.local.get(key))[key] || {}, day = today();
+    if (save === 'forget') return old.skip ? chrome.storage.local.set({ [key]: { skip: true } }) : chrome.storage.local.remove(key);
+    if ('skip' in save) old.skip = save.skip;
+    const names = { ...old.names }, no = { ...old.no };
+    for (const [k, name] of Object.entries(save.names || {})) names[k] = [name, day];
+    for (const k of save.no || []) no[k] = day;
+    const recent = (entries, dayOf) => Object.fromEntries(Object.entries(entries).filter(([, v]) => day - dayOf(v) < 30).slice(-300));
+    await chrome.storage.local.set({ [key]: { skip: old.skip === true, names: recent(names, v => v[1]), no: recent(no, v => v) } });
+  }).catch(console.error);
+}
+async function tidy() {
+  const day = today(), gone = [];
+  for (const [key, site] of Object.entries(await chrome.storage.local.get(null))) if (key.startsWith('site ') && !site.skip) {
+    const days = [...Object.values(site.names || {}).map(v => v[1]), ...Object.values(site.no || {})];
+    if (!days.some(d => day - d < 30)) gone.push(key);
+  }
+  await chrome.storage.local.remove(gone);
+}
+chrome.runtime.onStartup.addListener(tidy);

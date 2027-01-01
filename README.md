@@ -54,9 +54,9 @@ Early version, not yet tested with screen reader users.
 
 ## Future work
 
-Rules and the icon recognizer stay first. Harder cases would go to saved names, then to text and vision models in a desktop app on your computer. For now, the vision model needs Ollama.
+Rules, the icon recognizer and saved names stay first. Harder cases would go to text and vision models in a desktop app on your computer. For now, the vision model is optional and needs Ollama.
 
-![Rules and the icon recognizer work now. Planned: saved names, naming what you will reach next first, and a desktop app with local text and vision models.](docs/future.png)
+![Rules, the icon recognizer, saved names and picture descriptions work now. Planned: naming what you will reach next first, a text model, and a desktop app that runs the models.](docs/future.png)
 
 See the [design document](DESIGN.md) for the full plan. To edit the diagrams, open [handrail.drawio](docs/handrail.drawio) in draw.io.
 

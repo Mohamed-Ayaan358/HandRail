@@ -15,12 +15,13 @@ $('run').onclick = async () => {
   $('status').textContent = 'Looking…';
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['icons.js', 'handrail.js'] });
-    let found = await call((data, hint) => { handrailIcons.load(data); handrail.hint(hint); handrail.refresh(); return handrail.run({ again: true }); }, await chrome.runtime.sendMessage('weights'), $('hint').checked);
+    await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['icons.js', 'handrail.js', 'memory.js'] });
+    let found = await call(async data => { handrailIcons.load(data); await handrailMemory.read(); handrail.refresh(); return handrail.run({ again: true }); }, await chrome.runtime.sendMessage('weights'));
     const request = await call(() => handrail.toLookAt());
     if (request) found = await call(answer => handrail.saw(answer), await chrome.runtime.sendMessage({ ...request, tab: { id: tab.id, windowId: tab.windowId } }));
     render(found);
     if ($('pictures').checked) await describe({ id: tab.id, windowId: tab.windowId });
+    await save();
   } catch (error) {
     // Expected on Chrome's own pages, so say so here instead of logging it as an error.
     const blocked = /cannot (access|be scripted)|chrome:|web store|gallery/i.test(error.message);
@@ -33,6 +34,34 @@ $('undo').onclick = async () => {
   await call(() => handrail.undo());
   render({ unknown: 0, items: [] });
   $('status').textContent = 'All names removed.';
+  $('run').focus();
+};
+
+// What is saved for this site, and the switch for skipping it under "Always run".
+const save = async () => { await call(() => handrailMemory.write()); await site(); };
+async function site() {
+  const here = await call(() => ({ origin: location.origin, host: location.hostname })).catch(() => null);
+  if (!here?.host) return null;
+  const { [`site ${here.origin}`]: kept = {} } = await chrome.storage.local.get(`site ${here.origin}`);
+  $('skipper').hidden = !$('always').checked;
+  $('skipname').textContent = `Skip ${here.host} when always running`;
+  $('skip').checked = kept.skip === true;
+  $('forget').hidden = !Object.keys(kept.names || {}).length && !Object.keys(kept.no || {}).length;
+  return here;
+}
+$('skip').onchange = async () => {
+  const here = await site(), skip = !$('skip').checked;
+  await chrome.runtime.sendMessage({ origin: here.origin, save: { skip } });
+  await site();
+  $('status').textContent = skip ? `${here.host} will be skipped.` : `${here.host} will no longer be skipped.`;
+  if (skip) { $('list').replaceChildren(); $('undo').hidden = true; }
+};
+$('forget').onclick = async () => {
+  const here = await site();
+  await chrome.runtime.sendMessage({ origin: here.origin, save: 'forget' });
+  await call(() => globalThis.handrail?.recall({}));
+  await site();
+  $('status').textContent = `Forgot everything saved for ${here.host}.`;
   $('run').focus();
 };
 
@@ -55,6 +84,7 @@ async function describe(tab) {
     if (mine !== turn) return;
     if (answer.failed) { $('status').textContent = 'The local model stopped answering. Check that Ollama is still running.'; return; }
     found = await call(text => handrail.described(text), answer.text);
+    await save();
     if (answer.text) done++;
   }
   if (mine !== turn) return;
@@ -82,6 +112,7 @@ function render({ unknown, items, away }) {
       window.close();
     }), button('Undo', async () => {
       await call(n => handrail.undo(n), id);
+      await save();
       // Keep the person's place in the list.
       const next = row.nextElementSibling || row.previousElementSibling;
       row.remove();
@@ -102,6 +133,7 @@ $('always').onchange = async () => {
   // Chrome may close this popup while it asks; background.js finishes the job either way.
   const done = on ? await chrome.permissions.request(ALL) : await chrome.permissions.remove({ origins: [...ALL.origins, ...SITES.origins] });
   $('always').checked = await chrome.permissions.contains(SITES);
+  await site();
   if (done) $('status').textContent = on ? 'On. Reload open pages to start.' : 'Off. Reload open pages to clear added names.';
 };
 $('hint').onchange = async () => {
@@ -127,6 +159,7 @@ $('pictures').onchange = async () => {
   if (outdated) $('status').textContent = RELOAD;
   $('always').checked = await chrome.permissions.contains(SITES);
   if (!started && $('always').checked && !await chrome.permissions.contains(ALL)) $('status').textContent = 'To let Always run recognize more icons, turn it off and on again.';
+  if (!outdated) await site();
   const now = await call(() => globalThis.handrail?.state()).catch(() => null);
   if (!started && now?.items.some(i => i.active)) render(now);
 })();

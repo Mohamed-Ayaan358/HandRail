@@ -176,15 +176,52 @@ var handrail = globalThis.handrail || (() => {
   };
   // Icons drawn with CSS can change without the control's code changing, so compare those too.
   const drawn = el => look(el) + [el, ...el.querySelectorAll('*')].slice(0, 20).flatMap(n => ['', '::before', '::after'].map(p => { const s = getComputedStyle(n, p); return s.display + s.content + s.backgroundImage + s.backgroundPosition + (s.maskImage || s.webkitMaskImage); })).join();
-  const declined = new WeakSet();
+  let declined = new WeakSet();
   let unknown = 0;
+
+  // What was saved for this site: names that are slow to work out again, and names the person removed.
+  let saved = { names: {}, no: {}, pictures: false }, news = { names: {}, no: [] };
+  const hash = text => {
+    let a = 0xdeadbeef, b = 0x41c6ce57;
+    for (let i = 0; i < text.length; i++) { const c = text.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
+    a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+    b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+    return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
+  };
+  // A control is recognized by how it looks and a picture by its address, so a changed one is worked out again.
+  const iconKey = el => hash(`icon ${drawn(el)}`), pictureKey = el => hash(`picture ${el.currentSrc} ${el.naturalWidth}x${el.naturalHeight}`);
+  const noKey = (el, name) => el.localName === 'img' ? pictureKey(el) : hash(`no ${look(el)} ${name}`);
+  const refused = (el, name) => noKey(el, name) in saved.no;
+  function recall({ names = {}, no = {} } = {}, pictures = saved.pictures) { saved = { names, no, pictures }; }
+  function save(key, name) {
+    if (saved.names[key] !== name) news.names[key] = saved.names[key] = name;
+  }
+  // What to save since the last call, or null.
+  function toSave() {
+    const now = news;
+    news = { names: {}, no: [] };
+    return now.no.length || Object.keys(now.names).length ? now : null;
+  }
+  function recallPictures() {
+    if (saved.pictures) for (const el of document.images) if (undescribed(el)) {
+      const key = pictureKey(el);
+      if (key in saved.names && !(key in saved.no)) add(el, { name: saved.names[key], why: 'the local model, saved earlier' }, sameSource);
+    }
+  }
 
   function run({ again = false } = {}) {
     const found = [...document.querySelectorAll(CONTROLS)].slice(0, 5000).filter(el => (again || !declined.has(el)) && !nested(el) && visible(el) && !hasName(el));
     // Decide every name first, so names added now are not used as evidence for each other.
-    const plans = found.map(el => [el, suggest(el)]);
-    for (const [el, plan] of plans) if (plan?.name) add(el, plan, look);
+    const plans = found.map(el => {
+      let plan = suggest(el), view = look;
+      const key = !plan?.name && Object.keys(saved.names).length ? iconKey(el) : '';
+      if (key in saved.names) { plan = { name: saved.names[key], why: 'its icon' }; view = drawn; }
+      if (plan?.name && refused(el, plan.name)) { declined.add(el); return [el, null, look, true]; }
+      return [el, plan, view];
+    }).filter(([, , , removed]) => !removed);
+    for (const [el, plan, view] of plans) if (plan?.name) add(el, plan, view);
     if (again) { tried = new WeakMap(); shown = new WeakMap(); }
+    recallPictures();
     unknown = plans.filter(([, plan]) => !plan?.name).length;
     return state();
   }
@@ -223,7 +260,8 @@ var handrail = globalThis.handrail || (() => {
       const { el, now, x, y } = waiting[i] || {}, r = el?.getBoundingClientRect();
       if (!el?.isConnected || Math.abs(r.x - x) > 1 || Math.abs(r.y - y) > 1 || hasName(el) || drawn(el) !== now) return;
       const plan = iconName(el, icon);
-      if (plan) { add(el, plan, drawn); unknown = Math.max(0, unknown - 1); }
+      if (plan && refused(el, plan.name)) { declined.add(el); unknown = Math.max(0, unknown - 1); }
+      else if (plan) { save(iconKey(el), plan.name); add(el, plan, drawn); unknown = Math.max(0, unknown - 1); }
       else tried.set(el, { now, times: (tried.get(el)?.now === now ? tried.get(el).times : 0) + 1 });
     });
     return state();
@@ -233,7 +271,7 @@ var handrail = globalThis.handrail || (() => {
   let shown = new WeakMap(), current = null;
   const sameSource = el => el.currentSrc;
   const undescribed = el => !el.hasAttribute('alt') && !el.closest(CONTROLS) && !['role', 'title', 'aria-label', 'aria-labelledby', 'aria-describedby', 'aria-description'].some(a => el.hasAttribute(a))
-    && !el.closest('[role=img]') && el.complete && el.naturalWidth > 0 && visible(el) && !declined.has(el) && shown.get(el) !== el.currentSrc;
+    && !el.closest('[role=img]') && el.complete && el.naturalWidth > 0 && visible(el) && !declined.has(el) && shown.get(el) !== el.currentSrc && !(pictureKey(el) in saved.no);
   const onScreen = el => {
     const r = el.getBoundingClientRect();
     return r.width >= 120 && r.height >= 90 && r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight
@@ -258,7 +296,7 @@ var handrail = globalThis.handrail || (() => {
   function described(text) {
     const { el, source } = current || {};
     current = null;
-    if (text && el?.isConnected && el.currentSrc === source && !el.hasAttribute('alt') && !el.hasAttribute('aria-label')) add(el, { name: text, why: 'the local model' }, sameSource);
+    if (text && el?.isConnected && el.currentSrc === source && !el.hasAttribute('alt') && !el.hasAttribute('aria-label')) { save(pictureKey(el), text); add(el, { name: text, why: 'the local model' }, sameSource); }
     return state();
   }
 
@@ -270,6 +308,9 @@ var handrail = globalThis.handrail || (() => {
   }
   function undo(id) {
     for (const item of id === undefined ? added : [added[id]]) if (item?.active) { restore(item); declined.add(item.el); }
+    // Removing one name means it was wrong, so remember that. Removing all of them doesn't.
+    const one = added[id];
+    if (one) { const key = noKey(one.el, one.name); saved.no[key] = 1; news.no.push(key); }
   }
   // Drop names whose control has changed or gone, e.g. a play button that became a pause button.
   function refresh() {
@@ -293,6 +334,6 @@ var handrail = globalThis.handrail || (() => {
     document.documentElement.append(box);
     setTimeout(() => box.remove(), 4000);
   }
-  return { run, hint, toLookAt, saw, pictures, nextPicture, still, described, undo, refresh, state, show, unnamed: () => [...document.querySelectorAll(CONTROLS)].slice(0, 5000).some(el => !declined.has(el) && !nested(el) && visible(el) && !hasName(el)) };
+  return { run, hint, recall, allow: () => { declined = new WeakSet(); }, recallPictures, toSave, toLookAt, saw, pictures, nextPicture, still, described, undo, refresh, state, show, unnamed: () => [...document.querySelectorAll(CONTROLS)].slice(0, 5000).some(el => !declined.has(el) && !nested(el) && visible(el) && !hasName(el)) };
 })();
 globalThis.handrail = handrail;

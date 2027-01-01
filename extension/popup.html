@@ -11,11 +11,12 @@
   button { font: inherit; min-height: 32px; padding: 4px 10px; cursor: pointer; }
   button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
   #run { width: 100%; min-height: 40px; font-weight: 600; }
+  [hidden] { display: none !important; }
   label { display: flex; gap: 8px; align-items: center; min-height: 32px; }
   #run + label { margin-top: 8px; }
   input { width: 18px; height: 18px; margin: 0; flex: none; }
   input:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
-  ul { list-style: none; margin: 0; padding: 0; margin-top: 10px; max-height: 218px; overflow: auto; }
+  ul { list-style: none; margin: 0; padding: 0; margin-top: 10px; max-height: 200px; overflow: auto; }
   li { display: flex; gap: 6px; align-items: center; padding: 8px 2px; border-top: 1px solid color-mix(in srgb, currentColor 20%, transparent); }
   li div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   small { display: block; color: color-mix(in srgb, CanvasText 75%, Canvas); }
@@ -24,10 +25,12 @@
 <h1>HandRail</h1>
 <button id="run" autofocus>Name unlabeled controls</button>
 <label><input type="checkbox" id="always"> Always run, on every site</label>
+<label id="skipper" hidden><input type="checkbox" id="skip"> <span id="skipname"></span></label>
 <label><input type="checkbox" id="hint"> Say “suggested by HandRail” after each name</label>
 <label><input type="checkbox" id="pictures"> Describe pictures (needs Ollama on this computer)</label>
 <p id="status" role="status"></p>
 <button id="undo" hidden>Undo all</button>
+<button id="forget" hidden>Forget saved names</button>
 <ul id="list" aria-label="Names added"></ul>
 <p><small id="keys"></small></p>
 </main>

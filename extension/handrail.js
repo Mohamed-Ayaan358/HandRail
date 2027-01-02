@@ -179,6 +179,81 @@ var handrail = globalThis.handrail || (() => {
   let declined = new WeakSet();
   let unknown = 0;
 
+  // Form fields. Their label is usually beside them on screen but not connected to them in the code.
+  const FIELDS = 'input:not([type=hidden],[type=submit],[type=button],[type=reset],[type=image]),select,textarea';
+  // Chrome already uses these as a name, the placeholder included.
+  const fieldNamed = el => ['aria-label', 'aria-labelledby', 'title', 'placeholder', 'aria-placeholder'].some(a => clean(el.getAttribute(a))) || [...el.labels].some(l => clean(l.textContent) || l.querySelector('[alt],[aria-label],[title]'));
+  // Only the field's own fixed details, because typing can change the rest.
+  const fieldLook = el => [el.localName, ...['id', 'name', 'type', 'autocomplete'].map(a => el.getAttribute(a))].join('|');
+  const FIELD_NAMES = { en: 'Email|Password|Phone number', es: 'Correo electrónico|Contraseña|Teléfono', fr: 'E-mail|Mot de passe|Téléphone', de: 'E-Mail|Passwort|Telefon', pt: 'E-mail|Senha|Telefone', it: 'Email|Password|Telefono' };
+  // What the browser is told to fill in, or the field's own name in the code. English only, apart from the three above.
+  const PURPOSE = [['Email', /^e?-?mail( ?address)?$|^user ?email$/], ['Password', /^(current |new )?password$|^pass(wd)?$/], ['Phone number', /^(tel|phone|mobile|telephone)( ?(number|no|national))?$/], ['First name', /^(given ?name|first ?name|fname)$/], ['Last name', /^(family ?name|last ?name|surname|lname)$/],
+    ['Full name', /^(name|full ?name|your ?name)$/], ['Username', /^user ?name$/], ['Company', /^(organization|company)( ?name)?$/], ['Street address', /^(street ?address|address ?(line)? ?1)$/], ['Address line 2', /^address ?(line)? ?2$/], ['City', /^(city|town|address level2)$/],
+    ['State or region', /^(state|province|region|address level1)$/], ['Postal code', /^(postal ?code|zip ?code|zip|post ?code)$/], ['Country', /^country( ?(name|code))?$/], ['Name on card', /^cc name$/], ['Card number', /^(cc number|card ?number)$/], ['Expiration date', /^cc exp$/], ['Security code', /^(cc csc|cvv|cvc)$/],
+    ['One-time code', /^one time code$/], ['Date of birth', /^(bday|birth ?da(y|te)|date ?of ?birth|dob)$/], ['Website', /^website$/], ['Message', /^(message|comments?)$/], ['Subject', /^subject$/], ['Quantity', /^(qty|quantity)$/]];
+
+  // Pieces of visible text before (or after) a field, nearest first, up to the next field, button or heading.
+  function textBeside(el, step) {
+    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT), f = el.getBoundingClientRect(), pieces = [];
+    walk.currentNode = el;
+    let block = null, fresh = true, stop = null;
+    for (let n = 0, node; n < 120 && pieces.length < 4 && (node = walk[step]()); n++) {
+      if (node.nodeType === 1) {
+        if (node.contains(el)) continue;
+        if (node.matches(FIELDS)) { if (node.checkVisibility()) { stop = node; break; } continue; }
+        if (node.matches('button,[role=button],input,h1,h2,h3,h4,h5,h6,iframe')) break;
+        if (node.localName === 'br') fresh = true;
+        continue;
+      }
+      const text = clean(node.data), parent = node.parentElement;
+      if (!text || parent.closest('a,script,style,noscript,option,template') || !parent.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
+      if (parent.closest('button,h1,h2,h3,h4,h5,h6')) break;
+      let own = parent;
+      while (getComputedStyle(own).display === 'inline' && own.parentElement) own = own.parentElement;
+      const range = document.createRange(); range.selectNodeContents(node);
+      const r = range.getBoundingClientRect();
+      if (own === block && !fresh) { const last = pieces[pieces.length - 1]; last.text = step === 'previousNode' ? `${text} ${last.text}` : `${last.text} ${text}`; last.r = r; continue; }
+      block = own; fresh = false;
+      pieces.push({ text, r, label: !!parent.closest('label,th,dt,legend') });
+    }
+    // The first text after a checkbox is that checkbox's label, not this field's.
+    if (step === 'previousNode' && stop?.matches('[type=checkbox],[type=radio]')) pieces.pop();
+    const near = ({ r }) => {
+      const sameRow = r.bottom > f.top && r.top < f.bottom;
+      if (step === 'nextNode') return sameRow && r.left >= f.left && r.left - f.right < 60;
+      return sameRow ? f.left - r.right < 200 && r.left < f.right : r.bottom <= f.top + 4 && f.top - r.bottom < 48 && r.left < f.right && r.right > f.left - 20;
+    };
+    return pieces.filter(near).map(p => ({ ...p, text: p.text.replace(/\s*\((required|optional)\)\s*$/i, '').replace(/^[\s*•]+|[\s*:：]+$/g, '') }));
+  }
+  function suggestField(el) {
+    const lang = language(), type = el.getAttribute('type')?.toLowerCase() || 'text', box = type === 'checkbox' || type === 'radio', code = s => s && words(s).join(' ');
+    const fits = t => t.length <= (box ? 120 : 60) && /\p{L}{2}/u.test(t) && !/\b(error|invalid|must|please|required)\b/i.test(t);
+    // A label that points at the field's name instead of its id.
+    const name = el.getAttribute('name'), aimed = name && document.querySelectorAll(`label[for="${CSS.escape(name)}"]`);
+    if (aimed?.length === 1 && !aimed[0].control && fits(clean(aimed[0].innerText))) return { name: clean(aimed[0].innerText).replace(/[\s*:]+$/, ''), why: 'its label' };
+    const beside = textBeside(el, box ? 'nextNode' : 'previousNode'), labels = beside.filter(p => p.label);
+    if (box) return beside[0] && fits(beside[0].text) ? { name: beside[0].text, why: 'the text next to it' } : null;
+    // Some dropdowns show the current choice as text beside them. That isn't a label.
+    const choice = t => [...(el.options || [])].some(o => clean(o.text).startsWith(t));
+    if (labels.length === 1 && fits(labels[0].text) && !choice(labels[0].text)) return { name: labels[0].text, why: 'the text next to it' };
+    if (type === 'search') return say('search', 'its type');
+    const wanted = [...(el.getAttribute('autocomplete') || '').toLowerCase().split(/\s+/).slice(-1), name, el.id].map(code);
+    const known = { email: 'Email', password: 'Password', tel: 'Phone number', url: 'Website' }[type], purpose = known || PURPOSE.find(([, test]) => wanted.some(w => w && test.test(w)))?.[0];
+    if (purpose) {
+      const translated = FIELD_NAMES[lang]?.split('|')[['Email', 'Password', 'Phone number'].indexOf(purpose)];
+      if (translated || lang === 'en') return { name: translated || purpose, why: known ? 'its type' : 'its code' };
+    }
+    if (wanted.some(w => /^(q|query|search|search ?(query|term|text|box|input|field)|keywords?)$/.test(w || ''))) return say('search', 'its code');
+    // Plain text counts only when it is alone, short, and not a sentence, a price or the dropdown's own choice.
+    const plain = beside.length === 1 && !known && type !== 'range' ? beside[0].text : '';
+    if (plain && fits(plain) && plain.split(' ').length <= 5 && !/[.!…]$|[$€£¥%]|\d{3}/.test(plain) && !choice(plain)) return { name: plain, why: 'the text next to it' };
+    // A dropdown's first choice often says what it is, as in "Select a size".
+    const first = el.localName === 'select' && el.options[0];
+    if (first && !first.value && fits(clean(first.text))) return { name: clean(first.text).replace(/^[\s\-–—.]+|[\s\-–—.…:]+$/g, ''), why: 'its first choice' };
+    return null;
+  }
+  const unnamedFields = () => [...document.querySelectorAll(FIELDS)].slice(0, 2000).filter(el => visible(el) && !fieldNamed(el));
+
   // What was saved for this site: names that are slow to work out again, and names the person removed.
   let saved = { names: {}, no: {}, pictures: false }, news = { names: {}, no: [] };
   const hash = text => {
@@ -190,7 +265,7 @@ var handrail = globalThis.handrail || (() => {
   };
   // A control is recognized by how it looks and a picture by its address, so a changed one is worked out again.
   const iconKey = el => hash(`icon ${drawn(el)}`), pictureKey = el => hash(`picture ${el.currentSrc} ${el.naturalWidth}x${el.naturalHeight}`);
-  const noKey = (el, name) => el.localName === 'img' ? pictureKey(el) : hash(`no ${look(el)} ${name}`);
+  const noKey = (el, name) => el.localName === 'img' ? pictureKey(el) : hash(`no ${el.matches(FIELDS) ? fieldLook(el) : look(el)} ${name}`);
   const refused = (el, name) => noKey(el, name) in saved.no;
   function recall({ names = {}, no = {} } = {}, pictures = saved.pictures) { saved = { names, no, pictures }; }
   function save(key, name) {
@@ -219,6 +294,11 @@ var handrail = globalThis.handrail || (() => {
       if (plan?.name && refused(el, plan.name)) { declined.add(el); return [el, null, look, true]; }
       return [el, plan, view];
     }).filter(([, , , removed]) => !removed);
+    for (const el of unnamedFields()) if (again || !declined.has(el)) {
+      const plan = suggestField(el);
+      if (plan?.name && refused(el, plan.name)) declined.add(el);
+      else plans.push([el, plan, fieldLook]);
+    }
     for (const [el, plan, view] of plans) if (plan?.name) add(el, plan, view);
     if (again) { tried = new WeakMap(); shown = new WeakMap(); }
     recallPictures();
@@ -334,6 +414,6 @@ var handrail = globalThis.handrail || (() => {
     document.documentElement.append(box);
     setTimeout(() => box.remove(), 4000);
   }
-  return { run, hint, recall, allow: () => { declined = new WeakSet(); }, recallPictures, toSave, toLookAt, saw, pictures, nextPicture, still, described, undo, refresh, state, show, unnamed: () => [...document.querySelectorAll(CONTROLS)].slice(0, 5000).some(el => !declined.has(el) && !nested(el) && visible(el) && !hasName(el)) };
+  return { run, hint, recall, allow: () => { declined = new WeakSet(); }, recallPictures, toSave, toLookAt, saw, pictures, nextPicture, still, described, undo, refresh, state, show, unnamed: () => [...document.querySelectorAll(CONTROLS)].slice(0, 5000).some(el => !declined.has(el) && !nested(el) && visible(el) && !hasName(el)) || unnamedFields().some(el => !declined.has(el)) };
 })();
 globalThis.handrail = handrail;

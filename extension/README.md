@@ -1,6 +1,6 @@
 # HandRail extension
 
-Names visible buttons and links that have no name, shows where each name came from, and can undo it.
+Names visible buttons, links and form fields that have no name, shows where each name came from, and can undo it.
 
 - Runs only when you click it. **Always run** (off by default) covers every site and asks Chrome for permission first.
 - Nothing leaves your computer.
@@ -9,7 +9,7 @@ Names visible buttons and links that have no name, shows where each name came fr
 - An optional setting adds "suggested by HandRail" after each name, so a guess doesn't sound like the site's own label.
 - Under **Always run**, you can skip single sites.
 - For each site it saves icon names from stage 2, picture descriptions, and names you undo, so they stay that way next time. They are kept on your computer for up to 30 days, never in private windows, and **Forget saved names** removes them. Everything else is worked out again on each visit.
-- Not covered yet: form fields.
+- Form fields are named from the text beside them, or from their type. A few languages and layouts are not covered.
 - Action names such as "Close" work in English, Spanish, French, German, Portuguese and Italian.
 
 ## Icon recognizer

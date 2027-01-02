@@ -1,8 +1,8 @@
 # HandRail
 
-A Chrome extension that gives unlabeled buttons and links a name, so screen readers can announce them. Everything runs on your computer.
+A Chrome extension that gives unlabeled buttons, links and form fields a name, so screen readers can announce them. Everything runs on your computer.
 
-![A demo shop page with icon buttons that have no names, next to the HandRail popup listing the names it added, such as Search, Favorite and Shopping cart.](docs/demo.png)
+![A demo shop page with icon buttons and an email box that have no names, next to the HandRail popup listing the names it added, such as Search, Favorite and Shopping cart.](docs/demo.png)
 
 ## Try it
 
@@ -21,13 +21,13 @@ A Chrome extension that gives unlabeled buttons and links a name, so screen read
 
 2. Open <http://localhost:8000/demo.html> and run HandRail with the Newsletter buttons on screen.
 
-It should add 10 names and leave the squiggle button alone.
+It should add 11 names and leave the squiggle button alone.
 
 More in the [extension README](extension/README.md).
 
 ## How it works now
 
-1. HandRail finds visible buttons and links that have no name.
+1. HandRail finds visible buttons, links and form fields that have no name. Form fields use rules only: the text beside them, or their type.
 2. Rules look for clues: hidden text, tooltips, known sites, nearby buttons, slider position and words in the code.
 3. If they find nothing, the **icon recognizer** (AI) takes over. Stage 1 reads the icon from the page's code.
 4. If there is still no name, more rules check the link address and image file name.
